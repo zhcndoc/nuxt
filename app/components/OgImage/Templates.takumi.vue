@@ -29,10 +29,10 @@ const previewStyle = (left: number, top: number, width: number, height: number, 
     <img src="/assets/design-kit/logo-green-white.svg" alt="Nuxt" :style="{ position: 'absolute', left: 1024, top: 68, width: 112, height: 28 }">
 
     <template v-if="!detail">
-      <div class="font-heading font-medium" :style="{ position: 'absolute', left: 64, top: 55, width: 900, height: 94, fontFamily: 'Outfit', fontWeight: 500, fontSize: 80, lineHeight: 1.06, letterSpacing: -2.1 }">
+      <div class="font-heading font-medium" :style="{ position: 'absolute', left: 64, top: 55, width: 900, height: 94, fontFamily: 'Outfit, AR PL SungtiL GB', fontWeight: 500, fontSize: 80, lineHeight: 1.06, letterSpacing: -2.1 }">
         {{ title }}
       </div>
-      <div class="font-heading font-medium" :style="{ position: 'absolute', left: 64, top: 140, width: 900, height: 94, fontFamily: 'Outfit', fontWeight: 500, fontSize: 80, lineHeight: 1.06, letterSpacing: -2.1, color: '#00dc82' }">
+      <div class="font-heading font-medium" :style="{ position: 'absolute', left: 64, top: 140, width: 900, height: 94, fontFamily: 'Outfit, AR PL SungtiL GB', fontWeight: 500, fontSize: 80, lineHeight: 1.06, letterSpacing: -2.1, color: '#00dc82' }">
         {{ highlight }}
       </div>
       <div :style="{ position: 'absolute', left: 67, top: 247, width: 950, height: 38, fontSize: 25, color: '#a5a9a7' }">
@@ -46,7 +46,7 @@ const previewStyle = (left: number, top: number, width: number, height: number, 
     <template v-else>
       <div :style="{ position: 'absolute', left: 64, top: 55, width: 1136, display: 'flex', flexDirection: 'column', gap: 40 }">
         <div :style="{ display: 'flex', flexDirection: 'column', gap: 20, minHeight: 197 }">
-          <div class="font-heading font-medium" :style="{ width: 880, fontFamily: 'Outfit', fontWeight: 500, fontSize: titleSize, lineHeight: 1.06, letterSpacing: -2.1, lineClamp: 2, textOverflow: 'ellipsis', overflow: 'hidden', overflowWrap: 'anywhere' }">
+          <div class="font-heading font-medium" :style="{ width: 880, fontFamily: 'Outfit, AR PL SungtiL GB', fontWeight: 500, fontSize: titleSize, lineHeight: 1.06, letterSpacing: -2.1, lineClamp: 2, textOverflow: 'ellipsis', overflow: 'hidden', overflowWrap: 'anywhere' }">
             {{ title }}
           </div>
           <div :style="{ marginLeft: 2, width: 1000, fontSize: 25, lineHeight: 1.4, color: '#a5a9a7', lineClamp: 2, textOverflow: 'ellipsis', overflow: 'hidden', overflowWrap: 'anywhere' }">
@@ -84,7 +84,7 @@ const previewStyle = (left: number, top: number, width: number, height: number, 
                 &lt;/template&gt;
               </div>
             </div>
-            <div v-else class="font-heading font-medium" :style="{ display: 'flex', padding: 36, fontFamily: 'Outfit', fontWeight: 500, fontSize: 54 }">
+            <div v-else class="font-heading font-medium" :style="{ display: 'flex', padding: 36, fontFamily: 'Outfit, AR PL SungtiL GB', fontWeight: 500, fontSize: 54 }">
               基于 Nuxt 构建
             </div>
           </div>

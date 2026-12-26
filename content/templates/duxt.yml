@@ -1,0 +1,12 @@
+name: 'duxt'
+slug: 'duxt'
+description: '从 docs/ 目录生成带有主题、搜索、API 参考和 llms.txt 的站点。'
+repo: 'kirchDev/duxt'
+demo: 'https://duxt.app'
+category: 'docs'
+source: 'gh:kirchDev/duxt/starters/default'
+deploy:
+  repositoryUrl: 'https://github.com/kirchDev/duxt/tree/main/starters/default'
+screenshotOptions:
+  removeElements:
+    - '[data-duxt-consent]'

@@ -153,8 +153,6 @@ websites:
       width: 295
       height: 73
       scale: 1.2
-  # - name: BackMarket
-  #   url: https://www.backmarket.com/
   - name: Mc Donalds France
     url: https://www.mcdonalds.fr/
     industry: Retail & Food
@@ -543,3 +541,74 @@ websites:
       hideElements: ['#onetrust-consent-sdk']
       removeElements: ['#onetrust-consent-sdk']
       delay: 3
+  - name: Snapmaker
+    url: https://www.snapmaker.com/
+    industry: Retail & Food
+    logo:
+      width: 125
+      height: 24
+    screenshotOptions:
+      hideElements: ['.cky-consent-container', '.cky-overlay', '.cky-btn-revisit-wrapper', '#fastgpt-chatbot-button', '#fastgpt-chatbot-window', '.promo-countdown']
+      removeElements: ['.i18n-tip', '.promo-countdown']
+      delay: 4
+  - name: Foxconn
+    url: https://www.foxconn.com/
+    industry: Software & Tech
+    logo:
+      width: 160
+      height: 31.859
+    screenshotOptions:
+      delay: 4
+  - name: Monday Merch
+    url: https://www.mondaymerch.com/
+    industry: Retail & Food
+    logo:
+      width: 121.064
+      height: 14.057
+    screenshotOptions:
+      removeElements: ['.mm-shop-chat-launcher', '.mm-shop-chat-frame']
+      delay: 8
+  - name: Champagne Bollinger
+    url: https://www.champagne-bollinger.com/en/
+    industry: Retail & Food
+    logo:
+      width: 170
+      height: 32
+    screenshotOptions:
+      hideElements: ['.age-gate', '#onetrust-consent-sdk', '.popin-push-1829']
+      removeElements: ['.age-gate', '#onetrust-consent-sdk', '.popin-push-1829']
+      scripts: ["document.body.classList.remove('age-gate--open'); document.getElementById('main').style.filter = 'none'"]
+      delay: 4
+  - name: Back Market
+    url: https://www.backmarket.com/
+    industry: Retail & Food
+    logo:
+      width: 1500.45
+      height: 168.72
+    screenshotOptions:
+      delay: 3
+  - name: Metacritic
+    url: https://www.metacritic.com/
+    industry: Travel & Leisure
+    logo:
+      width: 176
+      height: 40
+    screenshotOptions:
+      removeElements: ['#onetrust-consent-sdk', '.fandom-ad-sticky-container', '.fandom-ad-wrapper', 'output.absolute']
+      delay: 4
+  - name: FOX Sports
+    url: https://www.foxsports.com/
+    industry: Travel & Leisure
+    logo:
+      width: 69
+      height: 42
+    screenshotOptions:
+      delay: 4
+  - name: Forza
+    url: https://forza.net/
+    industry: Travel & Leisure
+    logo:
+      width: 97
+      height: 58
+    screenshotOptions:
+      delay: 4

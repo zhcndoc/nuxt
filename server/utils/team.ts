@@ -1,4 +1,5 @@
-import type { H3Event } from 'h3'
+import { $fetch } from 'ofetch'
+import type { RequestEvent } from 'nuxt/server'
 import { readGlobalConfig } from '../../layers/nuxi/agent/lib/global-config'
 
 interface TeamMemberSearchResponse {
@@ -7,14 +8,10 @@ interface TeamMemberSearchResponse {
 }
 
 // Queries membership through AnyMeta without adding an application cache.
-export async function isCoreTeamMember(event: H3Event, login: string): Promise<boolean> {
-  // if (!useRuntimeConfig(event).github.token) {
-  //   throw createError({ statusCode: 500, statusMessage: 'Missing NUXT_GITHUB_TOKEN env variable' })
-  // }
-
+export async function isCoreTeamMember(login: string): Promise<boolean> {
   const response = await $fetch<TeamMemberSearchResponse>('https://anymeta.top/github/graphql', {
     method: 'POST',
-    headers: githubHeaders(event),
+    headers: githubHeaders(),
     body: {
       query: `query($login: String!) {
         organization(login: "nuxt") { team(slug: "core") { members(query: $login, first: 10) { nodes { login } } } }
@@ -49,19 +46,19 @@ async function getExtraAdminLogins(): Promise<string[]> {
   return [...new Set([...fromEnv, ...parseGithubLogins(config.admin?.githubLogins)])]
 }
 
-export async function isAuthorizedAdmin(event: H3Event, login: string): Promise<boolean> {
+export async function isAuthorizedAdmin(login: string): Promise<boolean> {
   const normalized = login.toLowerCase()
   const extraLogins = await getExtraAdminLogins()
   if (extraLogins.includes(normalized)) {
     return true
   }
-  return isCoreTeamMember(event, normalized)
+  return isCoreTeamMember(normalized)
 }
 
 /** Like `requireUserSession`, but throws 403 unless the user is still an admin: the session role is set at sign-in, so it is re-checked. */
-export async function requireAdminUserSession(event: H3Event) {
+export async function requireAdminUserSession(event: RequestEvent) {
   const session = await requireUserSession(event)
-  if (session.user.role !== 'admin' || !(await isAuthorizedAdmin(event, session.user.username))) {
+  if (session.user.role !== 'admin' || !(await isAuthorizedAdmin(session.user.username))) {
     throw createError({ statusCode: 403, statusMessage: 'Admin access required' })
   }
   return session

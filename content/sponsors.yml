@@ -12,3 +12,19 @@ links:
     color: 'neutral'
     size: 'md'
     target: '_blank'
+partners:
+  title: 开源合作伙伴
+  description: 为 Nuxt 提供开源工具和基础设施支持的公司。
+  items:
+    - name: CodSpeed
+      description: 为拉取请求持续执行性能基准测试。
+      url: 'https://codspeed.io/?utm_source=oss-sponsorship&utm_medium=nuxt'
+      logo:
+        light: /assets/partners/codspeed-light.svg
+        dark: /assets/partners/codspeed-dark.svg
+    - name: CodeRabbit
+      description: 为拉取请求提供 AI 代码审查。
+      url: 'https://www.coderabbit.ai'
+      logo:
+        light: /assets/partners/coderabbit-light.svg
+        dark: /assets/partners/coderabbit-dark.svg

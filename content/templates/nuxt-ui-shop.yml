@@ -1,0 +1,8 @@
+name: '商店'
+slug: 'nuxt-ui-shop'
+description: "Shopify 在线商店，配有购物车、客户账户和 AI 购物助手。"
+repo: 'nuxt-ui-templates/shop'
+demo: 'https://shop-template.nuxt.dev'
+featured: true
+category: 'ecommerce'
+official: true

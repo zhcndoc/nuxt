@@ -1,0 +1,7 @@
+name: '日历'
+slug: 'nuxt-ui-calendar'
+description: "灵感来自 Apple 日历，支持拖放、乐观更新和离线使用。"
+repo: 'nuxt-ui-templates/calendar'
+demo: 'https://calendar-template.nuxt.dev'
+category: 'app'
+official: true

@@ -11,10 +11,7 @@ const route = useRoute()
 
 const redirect = computed(() => safeRedirectPath(route.query.redirect))
 
-const githubHref = computed(() => {
-  if (!redirect.value) return '/api/auth/github'
-  return `/api/auth/github?redirect=${encodeURIComponent(redirect.value)}`
-})
+const githubHref = computed(() => redirect.value ? `/api/auth/github?${new URLSearchParams({ redirect: redirect.value })}` : '/api/auth/github')
 
 useSeoMeta({
   title: '登录',

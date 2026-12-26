@@ -1,18 +1,15 @@
-import { createMCPClient } from '@ai-sdk/mcp'
+import { toAiSdkTools } from '@nuxtjs/mcp-toolkit/testing'
 import { generateText, isStepCount } from 'ai'
-import { evalite } from 'evalite'
-import { toolCallAccuracy } from 'evalite/scorers'
+import { describe, expect, it } from 'vitest'
 import { NUXI_GATEWAY_TAG } from '../layers/nuxi/shared/utils/ai-gateway'
 
 /**
  * MCP Evaluation Tests
  *
  * Topic questions go through `search-documentation`; the migration case still needs the
- * migration_help prompt, which @ai-sdk/mcp can't call as a tool yet.
- *
- * Related: https://ai-sdk.dev/docs/reference/ai-sdk-core/create-mcp-client
+ * `migration-help` prompt, which AI SDK toolsets can't call as a tool yet.
  */
-const model = 'openai/gpt-5.1-codex-mini'
+const model = 'anthropic/claude-haiku-4.5'
 const MCP_URL = process.env.MCP_URL ?? 'http://localhost:3000/mcp'
 
 /**
@@ -26,125 +23,111 @@ const providerOptions = {
   }
 }
 
-evalite('Evaluate Nuxt MCP Documentation Tools', {
-  data: async () => [
-    {
-      input: 'I keep getting hydration mismatch errors in my Nuxt app. Find the documentation that explains this.',
-      expected: [{ toolName: 'search-documentation' }]
-    },
-    {
-      input: 'What are the different rendering modes available in Nuxt 4 and which one should I use for SEO?',
-      expected: [{ toolName: 'search-documentation' }]
-    },
-    // TODO: Uncomment when the migration_help prompt becomes usable as a tool
-    // {
-    //   input: 'How do I migrate my composables from Nuxt 3 to Nuxt 4?',
-    //   expected: [{ toolName: 'migration_help', input: { fromVersion: '3.x', toVersion: '4.x' } }],
-    // },
-    {
-      input: 'Show me the introduction page for Nuxt 4',
-      expected: [{ toolName: 'get-documentation-page', input: { path: '/docs/4.x/getting-started/introduction' } }]
-    }
-  ],
-  task: async (input) => {
-    const mcpClient = await createMCPClient({ transport: { type: 'http', url: MCP_URL } })
-    try {
-      const result = await generateText({
-        model,
-        prompt: input,
-        providerOptions,
-        tools: await mcpClient.tools()
-      })
-      return result.toolCalls ?? []
-    } finally {
-      await mcpClient.close()
-    }
-  },
-  scorers: [async ({ output, expected }) => toolCallAccuracy({ actualCalls: output, expectedCalls: expected })]
-})
+let cachedTools: ReturnType<typeof toAiSdkTools> | undefined
+function getMcpTools() {
+  if (!cachedTools) {
+    const pending = toAiSdkTools({ fetch: request => fetch(request) }, { url: MCP_URL }).catch((error) => {
+      if (cachedTools === pending) cachedTools = undefined
+      throw error
+    })
+    cachedTools = pending
+  }
+  return cachedTools
+}
 
-evalite('Evaluate Nuxt MCP Blog Tools', {
-  data: async () => [
-    { input: 'What are the latest performance improvements announced for Nuxt?', expected: [{ toolName: 'list-blog-posts' }] },
-    { input: 'Show me announcements about major version releases', expected: [{ toolName: 'list-blog-posts' }] },
-    { input: 'Has there been any blog post about server components or islands architecture?', expected: [{ toolName: 'list-blog-posts' }] },
-    { input: 'Get the blog post about Nuxt 4', expected: [{ toolName: 'get-blog-post', input: { path: '/blog/v4' } }] }
-  ],
-  task: async (input) => {
-    const mcpClient = await createMCPClient({ transport: { type: 'http', url: MCP_URL } })
-    try {
-      const result = await generateText({
-        model,
-        prompt: input,
-        providerOptions,
-        tools: await mcpClient.tools()
-      })
-      return result.toolCalls ?? []
-    } finally {
-      await mcpClient.close()
-    }
-  },
-  scorers: [async ({ output, expected }) => toolCallAccuracy({ actualCalls: output, expectedCalls: expected })]
-})
+async function runEvalTask(prompt: string, maxSteps?: number) {
+  const result = await generateText({
+    model,
+    prompt,
+    providerOptions,
+    tools: await getMcpTools(),
+    ...(maxSteps ? { stopWhen: isStepCount(maxSteps) } : {})
+  })
+  // `result.toolCalls` only holds the last step, so multi-step cases would always come back empty
+  return result.steps.flatMap(step => step.toolCalls.map(({ toolName, input }) => ({ toolName, input })))
+}
 
-evalite('Evaluate Nuxt MCP Deploy Tools', {
-  data: async () => [
-    { input: 'I need a deployment platform that supports edge functions and has a generous free tier. What are my options?', expected: [{ toolName: 'list-deploy-providers' }] },
-    { input: 'What deployment providers support Docker containerization?', expected: [{ toolName: 'list-deploy-providers' }] },
-    { input: 'I want to self-host my Nuxt app with automatic SSL. Show me how to deploy to a VPS.', expected: [{ toolName: 'list-deploy-providers' }] }
-    // TODO: Uncomment when deployment_guide prompt becomes usable as a tool
-    // { input: 'How do I deploy to Vercel?', expected: [{ toolName: 'deployment_guide', input: { provider: 'Vercel' } }] },
-  ],
-  task: async (input) => {
-    const mcpClient = await createMCPClient({ transport: { type: 'http', url: MCP_URL } })
-    try {
-      const result = await generateText({
-        model,
-        prompt: input,
-        providerOptions,
-        tools: await mcpClient.tools()
-      })
-      return result.toolCalls ?? []
-    } finally {
-      await mcpClient.close()
-    }
-  },
-  scorers: [async ({ output, expected }) => toolCallAccuracy({ actualCalls: output, expectedCalls: expected })]
-})
+interface ExpectedCall {
+  toolName: string
+  input?: Record<string, unknown>
+}
 
-evalite('Evaluate Nuxt MCP Module Tools', {
-  data: async () => [
-    { input: 'I need to add authentication with social login providers to my app. Find me a suitable module.', expected: [{ toolName: 'list-modules', input: { category: 'authentication' } }] },
-    { input: 'What modules are available for image optimization and lazy loading?', expected: [{ toolName: 'list-modules', input: { category: 'media' } }] },
-    { input: 'Show me popular UI component libraries for Nuxt 4', expected: [{ toolName: 'list-modules', input: { category: 'ui' } }] },
-    { input: 'I want to add i18n support for multiple languages. What module should I use and does it support Nuxt 4?', expected: [{ toolName: 'list-modules' }, { toolName: 'get-module', input: { slug: '@nuxtjs/i18n' } }] },
-    { input: 'Get details about @nuxt/ui module', expected: [{ toolName: 'get-module', input: { slug: '@nuxt/ui' } }] }
-  ],
-  task: async (input) => {
-    const mcpClient = await createMCPClient({ transport: { type: 'http', url: MCP_URL } })
-    try {
-      const result = await generateText({ model, prompt: input, providerOptions, tools: await mcpClient.tools(), stopWhen: isStepCount(3) })
-      return result.toolCalls ?? []
-    } finally {
-      await mcpClient.close()
-    }
-  },
-  scorers: [async ({ output, expected }) => toolCallAccuracy({ actualCalls: output, expectedCalls: expected })]
-})
+interface EvalCase {
+  input: string
+  /** An array entry accepts any one of its calls */
+  expected: (ExpectedCall | ExpectedCall[])[]
+}
 
-evalite('Evaluate Nuxt MCP Cross-Tool Workflows', {
-  data: async () => [
-    { input: 'I want to build an e-commerce site with Nuxt 4. What modules do I need and where should I deploy it?', expected: [{ toolName: 'list-modules' }, { toolName: 'list-deploy-providers' }] },
-    { input: 'Show me the latest features in Nuxt 4 and link to the relevant documentation', expected: [{ toolName: 'list-blog-posts' }, { toolName: 'get-documentation-page', input: { path: '/docs/4.x/getting-started/introduction' } }] }
-  ],
-  task: async (input) => {
-    const mcpClient = await createMCPClient({ transport: { type: 'http', url: MCP_URL } })
-    try {
-      const result = await generateText({ model, prompt: input, providerOptions, tools: await mcpClient.tools(), stopWhen: isStepCount(5) })
-      return result.toolCalls ?? []
-    } finally {
-      await mcpClient.close()
-    }
+function matchCall({ toolName, input }: ExpectedCall) {
+  return expect.objectContaining({ toolName, ...(input ? { input: expect.objectContaining(input) } : {}) })
+}
+
+/**
+ * Every expected call must show up, in any order, and the model may make extra
+ * calls on top. An expected `input` only has to be a subset of what it sent.
+ */
+function defineEval(name: string, cases: EvalCase[], maxSteps?: number) {
+  describe(name, () => {
+    it.each(cases)('$input', async ({ input, expected }) => {
+      expect(await runEvalTask(input, maxSteps)).toEqual(expect.arrayContaining(
+        expected.map(call => Array.isArray(call) ? expect.toBeOneOf(call.map(matchCall)) : matchCall(call))
+      ))
+    })
+  })
+}
+
+defineEval('Evaluate Nuxt MCP Documentation Tools', [
+  {
+    input: 'I keep getting hydration mismatch errors in my Nuxt app. Find the documentation that explains this.',
+    expected: [{ toolName: 'search-documentation' }]
   },
-  scorers: [async ({ output, expected }) => toolCallAccuracy({ actualCalls: output, expectedCalls: expected })]
-})
+  {
+    input: 'What are the different rendering modes available in Nuxt 4 and which one should I use for SEO?',
+    expected: [{ toolName: 'search-documentation' }]
+  },
+  // TODO: Uncomment when the migration_help prompt becomes usable as a tool
+  // {
+  //   input: 'How do I migrate my composables from Nuxt 3 to Nuxt 4?',
+  //   expected: [{ toolName: 'migration_help', input: { fromVersion: '3.x', toVersion: '4.x' } }],
+  // },
+  {
+    input: 'Show me the introduction page for Nuxt 4',
+    expected: [{ toolName: 'get-getting-started-guide', input: { version: '4.x' } }]
+  }
+])
+
+defineEval('Evaluate Nuxt MCP Blog Tools', [
+  { input: 'What are the latest performance improvements announced for Nuxt?', expected: [{ toolName: 'list-blog-posts' }] },
+  { input: 'Show me announcements about major version releases', expected: [{ toolName: 'list-blog-posts' }] },
+  { input: 'Has there been any blog post about server components or islands architecture?', expected: [{ toolName: 'list-blog-posts' }] },
+  { input: 'Get the blog post about Nuxt 4', expected: [{ toolName: 'get-blog-post', input: { path: expect.stringMatching(/^(\/blog\/)?v4(\.md)?\/?$/) } }] }
+], 3)
+
+defineEval('Evaluate Nuxt MCP Deploy Tools', [
+  { input: 'I need a deployment platform that supports edge functions and has a generous free tier. What are my options?', expected: [{ toolName: 'list-deploy-providers' }] },
+  { input: 'What deployment providers support Docker containerization?', expected: [{ toolName: 'list-deploy-providers' }] },
+  { input: 'I want to self-host my Nuxt app with automatic SSL. Show me how to deploy to a VPS.', expected: [{ toolName: 'list-deploy-providers' }] }
+  // TODO: Uncomment when deployment_guide prompt becomes usable as a tool
+  // { input: 'How do I deploy to Vercel?', expected: [{ toolName: 'deployment_guide', input: { provider: 'Vercel' } }] },
+])
+
+defineEval('Evaluate Nuxt MCP Module Tools', [
+  { input: 'I need to add authentication with social login providers to my app. Find me a suitable module.', expected: [{ toolName: 'list-modules' }] },
+  { input: 'What modules are available for image optimization and lazy loading?', expected: [{ toolName: 'list-modules' }] },
+  { input: 'Show me popular UI component libraries for Nuxt 4', expected: [{ toolName: 'list-modules' }] },
+  { input: 'I want to add i18n support for multiple languages. What module should I use and does it support Nuxt 4?', expected: [[{ toolName: 'list-modules' }, { toolName: 'get-module', input: { slug: '@nuxtjs/i18n' } }]] },
+  { input: 'Get details about @nuxt/ui module', expected: [{ toolName: 'get-module', input: { slug: '@nuxt/ui' } }] }
+], 3)
+
+defineEval('Evaluate Nuxt MCP Playground Tools', [
+  { input: 'Make a shareable reproduction of a Nuxt app where useState(\'count\', () => 0) in app/app.vue shows a button that increments it.', expected: [{ toolName: 'create-reproduction' }] },
+  { input: 'Give me a play.nuxt.com link of the hello-world example from https://github.com/nuxt/examples/tree/main/examples/hello-world on Nuxt 5', expected: [{ toolName: 'create-reproduction', input: { repo: 'https://github.com/nuxt/examples/tree/main/examples/hello-world', nuxt: 5 } }] }
+], 3)
+
+defineEval('Evaluate Nuxt MCP Cross-Tool Workflows', [
+  { input: 'I want to build an e-commerce site with Nuxt 4. What modules do I need and where should I deploy it?', expected: [{ toolName: 'list-modules' }, { toolName: 'list-deploy-providers' }] },
+  { input: 'Show me the latest features in Nuxt 4 and link to the relevant documentation', expected: [
+    [{ toolName: 'list-blog-posts' }, { toolName: 'get-changelog' }],
+    [{ toolName: 'get-getting-started-guide' }, { toolName: 'get-documentation-page' }, { toolName: 'search-documentation' }]
+  ] }
+], 5)

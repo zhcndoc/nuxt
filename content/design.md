@@ -85,7 +85,7 @@ components:
 - 仅图标：[绿色 SVG](https://nuxt.com/assets/design-kit/icon-green.svg) · [PNG](https://nuxt.com/assets/design-kit/icon-green.png)
 - 全部资源，包含单色版本：[nuxt-brand-assets.zip](https://nuxt.com/nuxt-brand-assets.zip)
 
-网站优先使用 SVG。在页头，让徽标链接到首页，设置 `aria-label="Nuxt home"`，并按高度确定尺寸（`h-6`、`w-auto`）。为适应配色模式，内联绿色与白色版本的 SVG，将白色路径设为 `fill="currentColor"`，并为 SVG 设置 `class="text-highlighted"`。这样山峰始终为绿色，文字标识随主题变为黑色或白色。如果不内联，则同时渲染两个文件，用 `dark:hidden` / `hidden dark:block` 切换。
+网站优先使用 SVG。在页眉中将标志链接到首页，通过 `aria-label` 标明站点名称（`Nuxt home`，或产品站点的 `Nuxt Studio home`），并按高度调整大小（`h-6`、`w-auto`）。要随颜色模式变化，可内联绿色和白色的 SVG，将白色路径设为 `fill="currentColor"` 并给 SVG 设置 `class="text-highlighted"`：山峰保持绿色，字标随主题在黑白之间变化。如不内联，则渲染两份文件，并用 `dark:hidden` / `hidden dark:block` 切换。
 
 如果需要标明 Nuxt Studio 等产品的名称，将名称放在页面标题中，或在徽标旁使用普通的 `font-heading` 文本，并用间距隔开。切勿修改 SVG 来添加产品名称。
 
@@ -357,7 +357,7 @@ Nuxt Content 为 Markdown 提供语法高亮、标题锚点和提示块（`::not
 
 仅当内容需要位于一栏上方、同时位于另一栏旁边时，才使用第二个 `UPage`：部署页面的导航位于左侧，页头位于目录上方。需要侧边栏的主视觉页面应将侧边栏放在主视觉之后：`UPage` > `UPageHero` + `UContainer` > 带有 `#left` 的 `UPage`。
 
-**应用**（仪表盘、设置、控制台）使用 `UDashboardGroup` > `UDashboardSidebar` + `UDashboardPanel`，在每个面板的 `#header` 中用 `UDashboardNavbar` 承载视图标题。这些组件自行确定尺寸，因此无需使用 `UContainer`、`UPage`、`UPageHeader` 或主视觉区。侧边栏包含徽标、垂直的 `UNavigationMenu` 和账户控件。在移动端，从导航栏的菜单按钮打开侧边栏（组件默认行为）。包含少量子页面的设置也可以使用文档框架，将导航放在 `#left` 中。
+**应用**（仪表板、设置、控制台）：`UDashboardGroup` > `UDashboardSidebar` + `UDashboardPanel`，各面板的 `#header` 内放置 `UDashboardNavbar` 显示视图标题。这些组件会自行计算尺寸，无需使用 `UContainer`、`UPage`、`UPageHeader` 或 hero 区域。侧边栏放置标志、垂直的 `UNavigationMenu` 和账户控件；移动设备上通过导航栏的菜单按钮打开侧边栏（组件默认行为）。如果设置页只有几个子页面，可改用文档布局，将导航放在 `#left`。没有 `@nuxt/content` 时，请将 `ui.content: true` 设为 true 以注册 `UContentNavigation` 和 `UContentToc`。
 
 **专用页面**（登录、注册、重置密码、验证邮箱）无需站点导航。页面占满高度，顶部放置徽标，居中的 `max-w-sm` 栏内放置一个 `UAuthForm`。没有输入字段的状态页面使用同样的标题、描述和操作。
 
@@ -387,7 +387,7 @@ Nuxt Content 为 Markdown 提供语法高亮、标题锚点和提示块（`::not
 | 内容 | 文档、博客或更新日志页面使用 `@nuxt/content` 的 `ContentRenderer`，营销页面中的单个代码片段可直接使用 `ProsePre` |
 | 导航 | `UHeader`、`UNavigationMenu`、`UContentNavigation`、`UBreadcrumb` |
 | 筛选和视图切换 | 带有 `:content="false"` 和 `color="neutral"` 的 `UTabs`、`USelect`、带搜索图标的 `UInput` |
-| 数据 | `UTable`、用 `UBadge` 显示状态 |
+| 数据 | `UTable`、用 `UBadge` 表示状态；通过为列设置 `meta: { class: { th: 'text-right', td: 'text-right tabular-nums' } }`，将数值列及其表头右对齐 |
 | 身份验证和错误 | `UAuthForm`、`UError` |
 | 空状态 | `UEmpty` |
 | 定价 | `UPricingPlans`、`UPricingTable` |
@@ -420,6 +420,27 @@ body {
   }
 }
 ```
+
+## 社交预览图
+
+使用 [Nuxt OG Image](https://nuxtseo.com/docs/og-image) 和 Takumi 渲染器构建链接预览，使标题与站点一样用 Outfit 渲染。Takumi 只能取得由 `@nuxt/fonts` 全局注册的字体，因此请显式注册该模块并列出两种字体：
+
+```ts [nuxt.config.ts]
+export default defineNuxtConfig({
+  modules: ['@nuxt/fonts', '@nuxt/ui', 'nuxt-og-image'], // plus @takumi-rs/core as a dependency
+  site: { url: 'https://example.com' },
+  fonts: {
+    families: [
+      { name: 'Inter', weights: [400, 500, 600, 700], global: true },
+      { name: 'Outfit', weights: [400, 500, 600, 700], global: true }
+    ]
+  },
+  // Prerender each page that has an OG image. Otherwise its /_og URL fails in production unless the app secret env var is set.
+  routeRules: { '/': { prerender: true } }
+})
+```
+
+将组件命名为 `OgImage/*.takumi.vue`，并调用 `defineOgImage('Name.takumi', { width: 1200, height: 600 })`。在 `#0A0A0A` 背景的卡片上仅表达一件事：用 Outfit 渲染标题，按需添加说明，并放置绿色山峰。
 
 ## 语气与内容 {#voice-and-content}
 

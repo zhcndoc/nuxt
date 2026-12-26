@@ -10,9 +10,13 @@ import {
 import {
   clearNavigationChatId,
   consumeFreshChat,
+  isChatSaved,
+  markChatSaved,
   patchChatDetailCache,
   seedChatDetailCache,
-  uiMessagesToRows
+  trackChatWrite,
+  uiMessagesToRows,
+  waitForChatWrite
 } from './useChatDetail'
 import { hasVisibleParts } from './eve/adapter'
 import { useEveChat } from './eve/useEveChat'
@@ -22,6 +26,39 @@ import { useChatQueue, type ChatQueueItem } from './useChatQueue'
 import { useNuxiPreview } from './useNuxiPreview'
 
 export type NuxiChatSendInput = string | { parts: UIMessage['parts'], persist?: boolean }
+
+export interface FeedbackCardOutcome {
+  state: 'submitted' | 'failed'
+  title: string
+  status?: number
+  message?: string
+}
+
+const MAX_FEEDBACK_OUTCOMES = 20
+const feedbackOutcomes = new Map<string, FeedbackCardOutcome>()
+
+/** Records the latest inline feedback card submission outcome so Nuxi sees it on follow-up turns. */
+export function recordFeedbackOutcome(chatId: string, outcome: FeedbackCardOutcome) {
+  feedbackOutcomes.delete(chatId)
+  feedbackOutcomes.set(chatId, outcome)
+  if (feedbackOutcomes.size > MAX_FEEDBACK_OUTCOMES) {
+    const oldest = feedbackOutcomes.keys().next().value
+    if (oldest) feedbackOutcomes.delete(oldest)
+  }
+}
+
+export function formatFeedbackClientContext(chatId: string): string | undefined {
+  const outcome = feedbackOutcomes.get(chatId)
+  if (!outcome) return undefined
+  if (outcome.state === 'submitted') {
+    return `Feedback card "${outcome.title}": submitted by the user.`
+  }
+  const detail = [
+    outcome.status ? `HTTP ${outcome.status}` : undefined,
+    outcome.message?.trim().slice(0, 200)
+  ].filter(Boolean).join(' — ')
+  return `Feedback card "${outcome.title}": submission failed${detail ? ` (${detail})` : ''}.`
+}
 
 export interface UseNuxiChatOptions {
   chatId: MaybeRefOrGetter<string>
@@ -54,6 +91,7 @@ interface SyncChatOptions {
 
 /** User messages are persisted at send time — only assistant output needs syncing. */
 async function syncChatToDb(id: string, messages: UIMessage[], cursor?: ChatSessionCursor) {
+  await waitForChatWrite(id)
   const assistantMessages = messages.filter(
     message => message.role === 'assistant' && hasVisibleParts(message.parts)
   )
@@ -320,7 +358,7 @@ function resumeChatSession(options: {
 export function useNuxiChat(options: UseNuxiChatOptions) {
   const agent = useNuxtAgent()
   const chats = useChats()
-  const { loggedIn } = useUserSession()
+  const { loggedIn, user } = useUserSession()
   const { track } = useAnalytics()
   const toast = useToast()
   const chatId = computed(() => toValue(options.chatId))
@@ -333,11 +371,15 @@ export function useNuxiChat(options: UseNuxiChatOptions) {
 
   const chatExistsInDb = ref((toValue(options.initialMessages)?.length ?? 0) > 0)
 
+  // Seeded messages come from the database, so the row exists, and stays known when the chat is handed off.
   watch(
     () => toValue(options.initialMessages)?.length ?? 0,
     (length) => {
-      if (length > 0) chatExistsInDb.value = true
-    }
+      if (length === 0) return
+      chatExistsInDb.value = true
+      markChatSaved(chatId.value)
+    },
+    { immediate: true }
   )
 
   const useContext = computed(() =>
@@ -362,9 +404,11 @@ export function useNuxiChat(options: UseNuxiChatOptions) {
     initialMessages: seedMessages,
     sessionCursor: options.data?.value?.sessionCursor ?? options.sessionCursor ?? null,
     headers: buildEveHeaders(options.chatId),
+    handoff: { key: chatId.value, account: user.value?.id ?? null },
     clientContext: () => [
       useContext.value && agent.currentPage.value ? `Current page: ${agent.currentPage.value}` : undefined,
-      livePreview.clientContext()
+      livePreview.clientContext(),
+      formatFeedbackClientContext(chatId.value)
     ].filter(Boolean).join('\n') || undefined,
     onFinish: createChatSyncHandler({
       chatId: () => chatId.value,
@@ -405,15 +449,18 @@ export function useNuxiChat(options: UseNuxiChatOptions) {
       ...(useContext.value && agent.currentPage.value ? { pagePath: agent.currentPage.value } : {})
     }
 
-    if (!chatExistsInDb.value) {
-      const detail = await createChatWithMessage(chatId.value, parts, metadata)
-      seedChatDetailCache(chatId.value, detail)
+    const id = chatId.value
+    // Settle the previous save first: whether it created the row decides between create and append.
+    await waitForChatWrite(id)
+    if (!chatExistsInDb.value && !isChatSaved(id)) {
+      seedChatDetailCache(id, await createChatWithMessage(id, parts, metadata))
+      markChatSaved(id)
       chatExistsInDb.value = true
       return
     }
 
-    const message = await appendUserMessageToChat(chatId.value, parts, metadata)
-    patchChatDetailCache(chatId.value, { messages: uiMessagesToRows([message]) })
+    const message = await appendUserMessageToChat(id, parts, metadata)
+    patchChatDetailCache(id, { messages: uiMessagesToRows([message]) })
   }
 
   async function send(inputValue: NuxiChatSendInput) {
@@ -431,16 +478,15 @@ export function useNuxiChat(options: UseNuxiChatOptions) {
       queryLength: getMessageTextLength(parts)
     })
 
+    // Saving runs alongside the send, so Nuxi starts without waiting on the database.
     if (loggedIn.value && persist) {
-      try {
-        await persistUserMessage(parts)
-      } catch {
+      void trackChatWrite(chatId.value, persistUserMessage(parts)).catch(() => {
         toast.add({
           description: 'Failed to save message',
           icon: 'i-lucide-alert-circle',
           color: 'error'
         })
-      }
+      })
     }
 
     await eveChat.send(typeof inputValue === 'string' ? inputValue : { parts })
@@ -487,6 +533,11 @@ export function useNuxiChat(options: UseNuxiChatOptions) {
       if (loggedIn.value && options.dataStatus?.value !== 'success') return
 
       resumeDone.value = true
+      // A handed-off chat already holds its live turn: resending its prompt would answer it twice.
+      if (eveChat.handedOff) {
+        clearNavigationChatId()
+        return
+      }
       resumeChatSession({
         chat,
         send,

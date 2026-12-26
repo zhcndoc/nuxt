@@ -1,7 +1,11 @@
 <script setup lang="ts">
 definePageMeta({
   layout: 'dashboard',
-  viewTransition: true
+  viewTransition: {
+    enabled: true,
+    toTypes: (_to, from) => from.path.startsWith('/dashboard/chat') ? [] : ['nuxi-chat'],
+    fromTypes: to => to.path.startsWith('/dashboard/chat') ? [] : ['nuxi-chat']
+  }
 })
 
 useNuxiChatSeo()
@@ -71,7 +75,9 @@ const suggestions = [
         <div class="flex flex-col items-center gap-4 sm:gap-6">
           <div class="relative h-36 w-full max-w-2xl shrink-0 overflow-hidden sm:h-40">
             <LazyAgentShader variant="hero" />
-            <AgentNuxiIcon class="absolute bottom-0 left-1/2 -translate-x-1/2 size-10 sm:size-12 shrink-0" />
+            <span class="absolute bottom-0 left-1/2 -translate-x-1/2 size-10 sm:size-12 [view-transition-name:nuxi-avatar]">
+              <AgentNuxiIcon class="size-full" />
+            </span>
           </div>
           <h1 class="text-2xl sm:text-3xl text-highlighted font-semibold tracking-tight text-center">
             {{ greeting }}

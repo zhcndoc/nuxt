@@ -1,6 +1,6 @@
 import type { ToolUIPart, DynamicToolUIPart } from 'ai'
 import { getToolName } from 'ai'
-import { isToolStreaming } from '@nuxt/ui/utils/ai'
+import { getSearchQuery } from '../utils/tool'
 import { parsePromptCardOutput } from '../../shared/utils/ide-deeplinks'
 
 export type ToolPart = ToolUIPart | DynamicToolUIPart
@@ -56,10 +56,6 @@ function unwrapConnectionSearchResults(output: unknown): Array<Record<string, un
   return undefined
 }
 
-export function getConnectionSearchToolText(part: ToolPart): string {
-  return isToolStreaming(part) ? 'Discovering connection tools...' : 'Discovered connection tools'
-}
-
 export function getConnectionSearchSuffix(part: ToolPart): string | undefined {
   const input = (part.input || {}) as Record<string, unknown>
   const keywords = typeof input.keywords === 'string' ? input.keywords.trim() : ''
@@ -69,9 +65,7 @@ export function getConnectionSearchSuffix(part: ToolPart): string | undefined {
   const toolNames = items?.map(item => item.tool).filter((name): name is string => typeof name === 'string' && name.length > 0) ?? []
 
   if (toolNames.length > 0) {
-    const preview = toolNames.slice(0, 3).join(', ')
-    const extra = toolNames.length > 3 ? ` +${toolNames.length - 3}` : ''
-    return keywords ? `${keywords} → ${preview}${extra}` : `${preview}${extra}`
+    return `${keywords ? `${keywords} · ` : ''}${toolNames.length} 个可用工具`
   }
 
   return keywords || undefined
@@ -79,12 +73,14 @@ export function getConnectionSearchSuffix(part: ToolPart): string | undefined {
 
 const SUFFIX_KEYS = [
   'search',
+  'objective',
   'keywords',
   'query',
   'q',
   'term',
   'path',
   'slug',
+  'title',
   'templateName',
   'componentName',
   'composableName',
@@ -107,22 +103,30 @@ function parseToolName(toolName: string): { verb?: [string, string], label: stri
   return { label: parts.join(' ') || toolName }
 }
 
-type RichToolName = 'show_module' | 'show_template' | 'show_blog_post' | 'show_hosting' | 'show_nuxter' | 'open_playground' | 'report_issue' | 'show_prompt'
+type RichToolName = 'show_module' | 'show_template' | 'show_blog_post' | 'show_hosting' | 'show_nuxter' | 'create_reproduction' | 'create-reproduction' | 'report_issue' | 'show_prompt'
 
 const RICH_TOOL_HEADERS = {
-  show_module: { loading: 'Loading module...', success: 'Found module', error: 'Module not found', icon: 'i-lucide-box' },
-  show_template: { loading: 'Loading templates...', success: 'Found templates', error: 'Templates not found', icon: 'i-lucide-layout-template' },
-  show_blog_post: { loading: 'Finding blog post...', success: 'Found blog post', error: 'Blog post not found', icon: 'i-lucide-newspaper' },
-  show_hosting: { loading: 'Loading provider...', success: 'Found provider', error: 'Provider not found', icon: 'i-lucide-server' },
-  show_nuxter: { loading: 'Finding Nuxter...', success: 'Found Nuxter', error: 'Nuxter not found', icon: 'i-lucide-users' },
-  open_playground: { loading: 'Generating playground...', success: 'Playground ready', error: 'Playground ready', icon: 'i-simple-icons-stackblitz' },
-  report_issue: { loading: 'Preparing feedback form...', success: 'Help us improve', error: 'Help us improve', icon: 'i-lucide-message-circle-warning' },
-  show_prompt: { loading: 'Preparing prompt...', success: 'Ready to apply', error: 'Prompt unavailable', icon: 'i-lucide-sparkles' }
-} as const satisfies Record<RichToolName, { loading: string, success: string, error: string, icon: string }>
+  'show_module': { loading: '正在加载模块', success: '已找到模块', error: '模块不可用' },
+  'show_template': { loading: '正在加载模板', success: '已找到模板', error: '模板不可用' },
+  'show_blog_post': { loading: '正在查找博文', success: '已找到博文', error: '博文不可用' },
+  'show_hosting': { loading: '正在加载托管服务商', success: '已找到托管服务商', error: '托管服务商不可用' },
+  'show_nuxter': { loading: '正在查找 Nuxter', success: '已找到 Nuxter', error: 'Nuxter 不可用' },
+  'create_reproduction': { loading: '正在创建 Playground', success: 'Playground 已就绪', error: 'Playground 不可用' },
+  'create-reproduction': { loading: '正在创建 Playground', success: 'Playground 已就绪', error: 'Playground 不可用' },
+  'report_issue': { loading: '正在准备反馈表单', success: '帮助我们改进', error: '反馈表单不可用' },
+  'show_prompt': { loading: '正在准备提示词', success: '可以应用', error: '提示词不可用' }
+} as const satisfies Record<RichToolName, { loading: string, success: string, error: string }>
+
+const LOOKUP_HEADERS = {
+  search_docs: { loading: '正在搜索 Nuxt 文档', success: '已搜索 Nuxt 文档', error: '无法搜索文档' },
+  read_page: { loading: '正在读取页面', success: '已读取页面', error: '页面不可用' },
+  search_modules: { loading: '正在搜索 Nuxt 模块', success: '已搜索 Nuxt 模块', error: '无法搜索模块' }
+} as const
 
 export function hasToolError(output: unknown): boolean {
   if (!output || typeof output !== 'object') return false
-  return !!(output as Record<string, unknown>).error
+  const value = output as Record<string, unknown>
+  return !!value.error || value.isError === true
 }
 
 /** Cards only receive explicitly picked, type-checked fields from tool outputs. */
@@ -157,6 +161,18 @@ function urlOrPath(value: unknown): string | undefined {
 function githubRepo(value: unknown): string | undefined {
   const s = str(value)
   return s && /^[\w.-]+\/[\w.-]+$/.test(s) ? s : undefined
+}
+
+function githubSource(value: unknown): string | undefined {
+  const s = str(value)
+  if (!s?.startsWith('gh:')) return undefined
+  const parts = s.slice(3).split('/')
+  return parts.length >= 2 && parts.every(part => /^(?!\.{1,2}$)[\w.-]+$/.test(part)) ? s : undefined
+}
+
+function templateName(value: unknown): string | undefined {
+  const s = str(value)
+  return s && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) ? s : undefined
 }
 
 function slugLike(value: unknown): string | undefined {
@@ -242,12 +258,58 @@ export function nuxterCardProps(output: unknown): NuxterCardData | null {
   }
 }
 
-export function playgroundCardProps(output: unknown): PlaygroundCardData | null {
+function unwrapMcpJson(output: unknown): Record<string, unknown> {
   const o = asRecord(output)
-  const url = httpUrl(o.url)
-  const repo = str(o.repo)
-  if (!url || !repo) return null
-  return { url, repo, title: str(o.title), file: str(o.file), dir: str(o.dir) }
+  if (Array.isArray(o.content)) {
+    const text = (o.content as Array<{ text?: unknown }>).find(c => typeof c?.text === 'string')?.text as string | undefined
+    if (text) {
+      try {
+        return asRecord(JSON.parse(text))
+      } catch {
+        return o
+      }
+    }
+  }
+  return o
+}
+
+function playNuxtUrl(value: unknown): string | undefined {
+  const s = str(value)
+  if (!s) return undefined
+  try {
+    const url = new URL(s)
+    return url.origin === 'https://play.nuxt.com' ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function playgroundCardProps(output: unknown, input?: unknown): PlaygroundCardData | null {
+  if (hasToolError(output)) return null
+  const o = unwrapMcpJson(output)
+  if (hasToolError(o)) return null
+  const url = playNuxtUrl(o.url)
+  if (!url) return null
+  const inp = asRecord(input)
+  const openFiles = Array.isArray(o.open) ? o.open : Array.isArray(inp.open) ? inp.open : undefined
+  const firstOpen = openFiles?.map(str).find((f): f is string => !!f)
+  const inputFiles = asRecord(inp.files)
+  const firstInputFile = Object.entries(inputFiles)
+    .filter(([, value]) => typeof value === 'string')
+    .map(([path]) => path)
+    .sort()[0]
+  const nuxtRaw = o.nuxt ?? inp.nuxt
+  const nuxt = nuxtRaw === 4 || nuxtRaw === 5 ? nuxtRaw : undefined
+  const preview = sitePath(o.preview ?? inp.preview)
+
+  return {
+    url,
+    repo: str(o.repo ?? inp.repo),
+    title: str(o.title ?? inp.title),
+    file: str(o.file) ?? firstOpen ?? firstInputFile,
+    nuxt,
+    preview
+  }
 }
 
 function templateCardProps(value: unknown): TemplateCardData | null {
@@ -260,6 +322,9 @@ function templateCardProps(value: unknown): TemplateCardData | null {
     slug,
     description: str(o.description),
     repo: githubRepo(o.repo),
+    source: githubSource(o.source),
+    template: templateName(o.template),
+    kind: o.kind === 'starter' ? 'starter' : undefined,
     demo: httpUrl(o.demo),
     badge: str(o.badge),
     purchase: httpUrl(o.purchase)
@@ -295,11 +360,53 @@ export function getPromptOutput(output: unknown): PromptCardData | null {
   }
 }
 
-/** Tool output is ready to render (terminal state or output already present). */
+/** Only settled results are rendered; preliminary output is still work in progress. */
 export function hasToolOutput(part: ToolPart): boolean {
-  if (part.state === 'output-error' || part.state === 'output-denied') return false
-  if (part.state === 'output-available') return part.output != null
-  return part.output != null
+  return part.state === 'output-available' && !part.preliminary && part.output != null
+}
+
+export function getToolState(part: ToolPart, active = true) {
+  if (part.state === 'output-denied' || (part.state === 'approval-responded' && !part.approval.approved)) return 'denied'
+  if (part.state === 'output-error') return part.errorText === 'Tool call cancelled' ? 'stopped' : 'error'
+  if (part.state === 'output-available' && !part.preliminary) return hasToolError(part.output) ? 'error' : 'complete'
+  if (part.state === 'approval-requested') return 'approval'
+  return active ? 'running' : 'stopped'
+}
+
+export interface ToolReference {
+  title: string
+  url: string
+  section?: string
+  content?: string
+}
+
+export function getToolReferences(part: ToolPart): ToolReference[] {
+  if (!hasToolOutput(part) || hasToolError(part.output)) return []
+  const name = normalizeToolName(getToolName(part))
+  const output = asRecord(part.output)
+  const items = name === 'read_page'
+    ? [output]
+    : name === 'search_modules'
+      ? output.modules
+      : name === 'search_docs'
+        ? output.results
+        : name === 'web_search'
+          ? (Array.isArray(part.output) ? part.output : Array.isArray(output.sources) && output.sources.length ? output.sources : output.results)
+          : []
+  if (!Array.isArray(items)) return []
+
+  return items.flatMap((item): ToolReference[] => {
+    const value = asRecord(item)
+    const slug = name === 'search_modules' ? slugLike(value.slug) : undefined
+    const url = urlOrPath(value.url ?? value.path) ?? (slug ? `/modules/${slug}` : undefined)
+    if (!url) return []
+    return [{
+      title: str(value.title) ?? str(value.npm) ?? str(value.name) ?? url,
+      url,
+      section: str(value.section),
+      content: str(value.content) ?? str(value.description)
+    }]
+  })
 }
 
 function hasRichToolSuccess(part: ToolPart, toolName: RichToolName): boolean {
@@ -311,12 +418,14 @@ function hasRichToolSuccess(part: ToolPart, toolName: RichToolName): boolean {
     case 'show_template':
       return !!part.output && !hasToolError(part.output) && hasTemplatesOutput(part.output)
     case 'show_blog_post':
+      return !!blogCardProps(part.output)
     case 'show_hosting':
-      return !!part.output && !hasToolError(part.output)
+      return !!hostingCardProps(part.output)
     case 'show_nuxter':
       return !!nuxterCardProps(part.output)
-    case 'open_playground':
-      return !!part.output
+    case 'create_reproduction':
+    case 'create-reproduction':
+      return !!playgroundCardProps(part.output, part.input)
     case 'report_issue':
       return !!getFeedbackOutput(part.output)
     case 'show_prompt':
@@ -324,19 +433,57 @@ function hasRichToolSuccess(part: ToolPart, toolName: RichToolName): boolean {
   }
 }
 
-export function getRichToolHeader(part: ToolPart, toolName: RichToolName) {
-  const config = RICH_TOOL_HEADERS[toolName]
-  const streaming = isToolStreaming(part)
+export function getToolPresentation(part: ToolPart, active: boolean) {
+  const name = normalizeToolName(getToolName(part))
+  const rich = Object.hasOwn(RICH_TOOL_HEADERS, name) ? RICH_TOOL_HEADERS[name as RichToolName] : undefined
+  const config = rich ?? (Object.hasOwn(LOOKUP_HEADERS, name) ? LOOKUP_HEADERS[name as keyof typeof LOOKUP_HEADERS] : undefined)
+  let state = getToolState(part, active)
+  if (state === 'complete' && rich && !hasRichToolSuccess(part, name as RichToolName)) state = 'error'
+
+  const sourceCount = name === 'web_search' && state === 'complete' ? getToolReferences(part).length : 0
+  let text = config
+    ? (state === 'complete' ? config.success : config.loading)
+    : name === 'web_search'
+      ? (state === 'complete' ? '已搜索网页' : '正在搜索网页')
+      : name === 'connection_search'
+        ? (state === 'complete' ? '已找到可用工具' : '正在查找可用工具')
+        : getToolText(part)
+
+  if (state === 'complete' && (name === 'search_docs' || name === 'search_modules')) {
+    const matches = asRecord(part.output)[name === 'search_docs' ? 'results' : 'modules']
+    const label = name === 'search_docs' ? '文档章节' : '模块'
+    if (Array.isArray(matches)) text = matches.length ? `找到 ${matches.length} 个${label}` : `未找到匹配的${label}`
+  }
+
+  if (name === 'read_page' && (state === 'running' || state === 'complete')) {
+    const path = asRecord(part.input).path
+    if (typeof path === 'string') {
+      const slug = path.split(/[?#]/)[0]?.split('/').filter(Boolean).at(-1)?.replace(/[-_]/g, ' ')
+      if (slug) text = `${state === 'complete' ? '已读取' : '正在读取'} ${slug === 'upgrade' ? '升级指南' : slug}`
+    }
+  }
+
+  if (state === 'stopped') text = `已停止（${text}）`
+  else if (state === 'denied') text = `未获批准（${text}）`
+  else if (state === 'approval') text = '正在等待批准'
+  else if (state === 'error') text = config?.error ?? (name === 'web_search' ? '网页搜索失败' : name === 'connection_search' ? '未能找到可用工具' : `未能运行 ${name.replace(/[-_]+/g, ' ')}`)
 
   return {
-    text: streaming ? config.loading : (hasRichToolSuccess(part, toolName) ? config.success : config.error),
-    icon: config.icon,
-    streaming
+    text,
+    state,
+    streaming: state === 'running',
+    suffix: part.state === 'input-streaming'
+      ? undefined
+      : name === 'connection_search'
+        ? getConnectionSearchSuffix(part)
+        : name === 'web_search'
+          ? [getSearchQuery(part), sourceCount ? `${sourceCount} 个来源` : undefined].filter(Boolean).join(' · ') || undefined
+          : getToolSuffix(part)
   }
 }
 
 export function showModuleCard(part: ToolPart): boolean {
-  return hasToolOutput(part) && isValidModuleCardData(part.output)
+  return showCardOutput(part) && isValidModuleCardData(part.output)
 }
 
 export function showTemplateCards(part: ToolPart): boolean {
@@ -347,16 +494,12 @@ export function showCardOutput(part: ToolPart): boolean {
   return hasToolOutput(part) && !!part.output && !hasToolError(part.output)
 }
 
-export function showPlaygroundCard(part: ToolPart): boolean {
-  return hasToolOutput(part) && !!part.output
-}
-
 export function showFeedbackCard(part: ToolPart): boolean {
-  return hasToolOutput(part) && !!getFeedbackOutput(part.output)
+  return showCardOutput(part) && !!getFeedbackOutput(part.output)
 }
 
 export function showPromptCard(part: ToolPart): boolean {
-  return hasToolOutput(part) && !!getPromptOutput(part.output)
+  return showCardOutput(part) && !!getPromptOutput(part.output)
 }
 
 export function isModuleListTool(part: ToolPart): boolean {
@@ -388,7 +531,7 @@ export function moduleCardProps(data: ModuleCardData): Omit<ModuleCardData, 'nam
 }
 
 export function getToolText(part: ToolPart) {
-  const done = part.state === 'output-available'
+  const done = part.state === 'output-available' && !part.preliminary
   const { verb, label } = parseToolName(getToolName(part))
 
   if (verb) return `${done ? verb[1] : verb[0]} ${label}`
@@ -418,6 +561,7 @@ export function getToolIcon(part: ToolPart): string {
   if (/component/.test(name)) return 'i-lucide-box'
   if (/composable/.test(name)) return 'i-lucide-square-function'
   if (/template/.test(name)) return 'i-lucide-layout-template'
+  if (/reproduction|playground/.test(name)) return 'i-lucide-play'
   if (/example|snippet/.test(name)) return 'i-lucide-code'
   if (/module|package/.test(name)) return 'i-lucide-box'
   if (/blog|post|news/.test(name)) return 'i-lucide-newspaper'
@@ -435,7 +579,7 @@ export function getToolIcon(part: ToolPart): string {
 }
 
 export function getModuleCards(part: ToolPart): ModuleCardData[] {
-  if (!hasToolOutput(part) || !part.output) return []
+  if (!showCardOutput(part)) return []
 
   const toolName = normalizeToolName(getToolName(part))
   const output = part.output as Record<string, unknown>

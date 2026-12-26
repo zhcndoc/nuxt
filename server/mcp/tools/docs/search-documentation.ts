@@ -1,29 +1,43 @@
 import { z } from 'zod'
-import { getDocsIndex, searchIndex } from '../../../../layers/nuxi/agent/lib/docs-index'
+import { searchIndex } from '../../../../layers/nuxi/agent/lib/docs-index'
+import { getServerDocsIndex } from '../../../utils/mcp-docs-index'
+import type { CliDocVersion } from '#shared/utils/cli'
 
-/** The MCP twin of Nuxi's `search_docs`, on the same index. */
+const inputSchema = z.object({
+  query: z.string().min(2).describe('Keywords, API names, config keys, or an error code/message excerpt'),
+  version: z.enum(['3.x', '4.x', '5.x']).optional().default('4.x').describe('Nuxt docs version to search (default: 4.x)'),
+  scope: z.enum(['all', 'docs', 'deploy', 'modules', 'blog', 'examples', 'errors']).optional().default('all').describe('Restrict results to one section (default: all)')
+})
+
+function scopePrefix(scope: z.output<typeof inputSchema>['scope'], version: CliDocVersion): string | undefined {
+  switch (scope) {
+    case 'all': return undefined
+    case 'docs': return `/docs/${version}/`
+    case 'examples': return '/docs/examples/'
+    case 'errors': return `/docs/${version}/errors/`
+    default: return `/${scope}/`
+  }
+}
+
 export default defineMcpTool({
-  description: `Full-text search of the Nuxt v4 documentation, the deployment guides, the docs of the official modules nuxt.com hosts (/modules/<slug>/…) and the Nuxt blog, whose release posts explain recently added features. Returns the best-matching sections with their content, page path and anchor link, usually enough to answer without fetching the page.
+  public: true,
+  description: `Full-text search across Nuxt docs (v3/v4/v5, including Nostics error codes and CLI), runnable examples, deploy guides, hosted module docs (/modules/<slug>), and release blog posts. Returns top matching sections with paths and anchors.
 
-WHEN TO USE: First, for any Nuxt how-to question, error message, composable, utility or config option, especially APIs added recently that you may not know: data fetching (useFetch, useAsyncData, createUseFetch, enabled, addons), state (useState, clearNuxtState), routing and middleware, layouts (useLayout), runtimeConfig and environment variables, server routes and nuxt/server, sessions and appSecret, cookies (useCookie), SEO and useHead, hydration errors, rendering and route rules, caching, prerendering, testing, layers, modules, deployment, upgrading.
-WHEN NOT TO USE: To read a whole page you already know, use get-documentation-page.
-
-TIPS: Use keywords and API names, not full sentences ("useFetch enabled", "hydration mismatch", "nuxt/server useSession"). For several topics, call it once per topic.`,
-  inputSchema: {
-    query: z.string().min(2).describe('Keywords, API names, config keys or an error message excerpt'),
-    scope: z.enum(['all', 'docs', 'deploy', 'modules', 'blog']).optional().default('all').describe('Restrict to the docs (/docs/4.x), the deployment guides (/deploy), the hosted module docs (/modules) or the blog (/blog)')
-  },
+Use first for Nuxt how-to questions, composables, config options, SSR/hydration, Nitro/routeRules, testing, or upgrading. Use keywords, not full sentences. For a known page path (e.g. /docs/4.x/directory-structure/server for server/api naming), call get-documentation-page directly.`,
+  inputSchema: inputSchema.meta({ examples: [
+    { query: 'useFetch enabled conditional' },
+    { query: 'nitroLegacy routeRules', version: '5.x' },
+    { query: 'cloudflare preset', scope: 'deploy' }
+  ] }),
   annotations: {
     readOnlyHint: true,
     openWorldHint: false
   },
-  inputExamples: [
-    { query: 'useFetch enabled conditional' },
-    { query: 'cloudflare preset', scope: 'deploy' }
-  ],
-  cache: '30m',
-  async handler({ query, scope = 'all' }) {
-    const results = searchIndex(await getDocsIndex(), query, { limit: 6, perSectionChars: 1800, prefix: scope === 'all' ? undefined : `/${scope}/` })
-    return results.length ? { results } : { results, hint: 'No match. Try other keywords or an API name.' }
+  async handler({ query, version = '4.x', scope = 'all' }) {
+    const index = await getServerDocsIndex(version)
+    const results = searchIndex(index, query, { limit: 6, perSectionChars: 1800, prefix: scopePrefix(scope, version) })
+    return results.length
+      ? { results }
+      : { results, hint: 'No match. Try shorter keywords, an API name, or another version/scope.' }
   }
 })

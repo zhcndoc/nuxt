@@ -1,0 +1,8 @@
+.env*
+!.env.example
+.data/
+.nuxt/
+.output/
+.swc/
+**/node_modules/
+**/.eve/

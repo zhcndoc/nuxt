@@ -38,6 +38,7 @@ const {
   getVote,
   vote,
   askQuestion,
+  send,
   onSubmit,
   handlePaste,
   removeAttachment
@@ -73,7 +74,7 @@ watch(isOpen, (value) => {
 
 <template>
   <div class="flex h-full min-h-0 flex-1 flex-col">
-    <div class="flex-1 min-h-0 overflow-y-auto p-4">
+    <div class="nuxi-chat-thread flex-1 min-h-0 overflow-y-auto p-4">
       <AgentChatMessages
         :chat="chat"
         :chat-id="chatId"
@@ -82,6 +83,8 @@ watch(isOpen, (value) => {
         :faq-questions="faqQuestions"
         :get-vote="getVote"
         @ask-question="askQuestion"
+        @send="send"
+        @draft="promptRef?.draft($event)"
         @vote="vote"
       />
     </div>
@@ -157,6 +160,7 @@ watch(isOpen, (value) => {
           :usage="usage"
           variant="naked"
           size="sm"
+          class="[view-transition-name:chat-prompt]"
           :submit-disabled="chat.status === 'ready' && !(prompt.canSubmit ?? input.trim())"
           :ui="{
             root: 'px-4 pb-2',

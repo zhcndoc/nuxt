@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { kebabCase } from 'scule'
+import { decode } from 'ufo'
 import type { NavigationItem } from 'comark-content'
 import { DocsProseImg, Browser, CodeExplorer, Important, LinkExample, ReadMore, VideoAccordion } from '#components'
 import { CLI_DOCS_REFS, CLI_DOCS_REPO, cliDocsPathPrefix, hasCliDocs } from '#shared/utils/cli'
@@ -52,6 +53,16 @@ const asideNavigation = computed(() => {
     ...item,
     class: navClass(item)
   }))
+})
+// Groups listed among plain links (like `app` in Directory Structure) read as siblings, not section headings
+const desktopAsideNavigation = computed(() => {
+  const items = asideNavigation.value
+  if (!items.some(item => !item.children?.length)) {
+    return items
+  }
+  return items.map(item => item.children?.length
+    ? { ...item, ui: { trigger: 'data-[state=open]:text-muted font-normal' } }
+    : item)
 })
 function paintResponse() {
   if (import.meta.server) {
@@ -111,6 +122,19 @@ const surround = computed(() => findSurroundLinks(navigation.value, path.value))
 
 const fm = computed<Record<string, any>>(() => page.value?.data ?? {})
 const tocLinks = computed<any[]>(() => (page.value?.meta as any)?.toc?.links ?? [])
+
+// `meta.headingAliases` maps ids with badge text (`#server-alias-v43`) to the heading's id.
+const headingAliases = computed(() => (page.value?.meta as { headingAliases?: Record<string, string> } | undefined)?.headingAliases)
+const router = useRouter()
+onMounted(() => {
+  watch([() => route.hash, headingAliases], ([hash, aliases]) => {
+    const from = decode(hash.slice(1))
+    const to = aliases && Object.hasOwn(aliases, from) ? aliases[from] : undefined
+    if (typeof to === 'string' && status.value === 'success' && !document.getElementById(from)) {
+      router.replace({ path: route.path, query: route.query, hash: `#${to}` })
+    }
+  }, { immediate: true, flush: 'post' })
+})
 
 watch(status, (status) => {
   if (status === 'pending') {
@@ -265,9 +289,10 @@ if (import.meta.server) {
   })
 
   defineOgImage('Docs.takumi', {
-    headline: breadcrumb.value.length ? breadcrumb.value.map(link => link.label).join(' > ') : '',
+    headline: breadcrumb.value[0]?.label,
     title,
-    description
+    description,
+    version: `v${docsVersion.value}`
   })
 }
 
@@ -309,11 +334,7 @@ const noRightAside = computed(() => route.path.includes('/examples/'))
             :navigation="asideNavigation"
             default-open
             trailing-icon="i-lucide-chevron-right"
-            :ui="{
-              link: 'data-[state=open]:text-muted data-[state=open]:hover:text-highlighted',
-              trigger: 'font-normal',
-              linkTrailingIcon: 'group-data-[state=open]:rotate-90'
-            }"
+            :ui="{ linkTrailingIcon: 'group-data-[state=open]:rotate-90' }"
             highlight
           />
         </template>
@@ -370,9 +391,8 @@ const noRightAside = computed(() => route.path.includes('/examples/'))
       <template #left>
         <UPageAside>
           <UContentNavigation
-            :navigation="asideNavigation"
+            :navigation="desktopAsideNavigation"
             :collapsible="false"
-            :ui="{ link: 'data-[state=open]:text-muted data-[state=open]:hover:text-highlighted', trigger: 'font-normal' }"
             highlight
           />
         </UPageAside>

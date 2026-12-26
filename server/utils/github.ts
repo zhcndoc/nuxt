@@ -1,4 +1,5 @@
-import type { H3Event } from 'h3'
+import type { H3Event } from 'nitro/h3'
+import { $fetch } from 'ofetch'
 import type { GitHubTeamMember } from '../types/github'
 import type { GitHubRepository } from '#shared/types'
 
@@ -99,14 +100,6 @@ export const github = {
     }
   },
   async fetchTeam(event: H3Event, org: string, teamName: string) {
-    // const token = useRuntimeConfig(event).github.token
-    // if (!token) {
-    //   throw createError({
-    //     statusCode: 500,
-    //     message: 'Missing NUXT_GITHUB_TOKEN env variable'
-    //   })
-    // }
-
     const key = `github:team:${org}:${teamName}`
     const cached = await kv.get<GitHubTeamMember[]>(key)
     if (cached) {
@@ -182,19 +175,10 @@ export const github = {
   }
 }
 
-export function githubHeaders(event?: H3Event, headers: Record<string, string> = {}) {
-  // const token = useRuntimeConfig(event).github.token
-  // if (!token) {
-  //   throw createError({
-  //     statusCode: 500,
-  //     message: 'Missing NUXT_GITHUB_TOKEN env variable'
-  //   })
-  // }
-
+export function githubHeaders(_event?: H3Event, headers: Record<string, string> = {}) {
   return {
     'Accept': 'application/vnd.github.v3+json',
     'User-Agent': 'nuxt-api',
-    // 'Authorization': `token ${token}`,
     ...headers
   }
 }

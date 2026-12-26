@@ -40,7 +40,7 @@ interface DocSection {
   length: number
 }
 
-interface DocsIndex {
+export interface DocsIndex {
   pages: DocPage[]
   sections: DocSection[]
   documentFrequency: Map<string, number>
@@ -107,6 +107,15 @@ export function parseLlmsIndex(text: string): DocPage[] {
     if (match) pages.push({ title: match[1]!, path: match[2]!, description: match[3]?.trim() ?? '' })
   }
   return pages
+}
+
+/** `https://nuxt.com/docs/4.x/x#y?z` and `/docs/4.x/x.md` → `/docs/4.x/x`; unversioned docs paths other than examples get the current version. */
+export function normalizePagePath(input: string): string {
+  let path = input.trim().replace(/^https?:\/\/[^/]+/, '').replace(/[#?].*$/, '').replace(/\.md$/, '').replace(/\/$/, '')
+  if (!path.startsWith('/')) path = `/${path}`
+  // Examples aren't versioned (`app/middleware/docs-version.global.ts`).
+  if (/^\/docs\/(?!\d+\.x(?:\/|$)|examples(?:\/|$))/.test(path)) path = path.replace(/^\/docs\//, '/docs/4.x/')
+  return path
 }
 
 export function stripFrontmatter(markdown: string): string {
@@ -190,6 +199,9 @@ export function buildIndex(pages: DocPage[], bodies: (string | null)[]): DocsInd
     const titleTerms = tokenize(page.title)
 
     for (const part of parts) {
+      // Skip heading-only stubs (e.g. `## Parameters` immediately followed by `### ...`)
+      // so empty parent headings never win BM25 slots on heading weight alone.
+      if (part.headings.length && !part.text.replace(/^#{2,3} .*(?:\n|$)/, '').trim()) continue
       const terms = new Map<string, number>()
       const add = (list: string[], weight: number) => {
         for (const term of list) terms.set(term, (terms.get(term) ?? 0) + weight)

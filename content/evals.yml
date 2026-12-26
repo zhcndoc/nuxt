@@ -2,4 +2,68 @@ title: AI Agent Evaluations
 head:
   title: Nuxt AI Agent Evaluations
 description: "Performance results of AI coding agents on Nuxt code generation tasks, measuring success rate and execution time."
-githubUrl: "https://github.com/vercel/nuxt-evals"
+links:
+  - label: 在 GitHub 上查看
+    to: https://github.com/vercel/nuxt-evals
+    target: _blank
+    icon: i-simple-icons-github
+    color: neutral
+    size: lg
+  - label: 评分方式
+    to: '#scoring'
+    color: neutral
+    variant: outline
+    size: lg
+leaderboard:
+  title: 代理表现
+  description: 依次按通过率、首次通过率及成本从低到高排名。展开一行可查看各项评测结果。
+cost:
+  title: 成本与首次通过率
+  description: 比较首次通过率及按公开标价计算的单项平均成本，成本采用对数刻度。越靠左上，成本越低且通过率越高。
+progress:
+  title: 各代模型的进步
+  description: 按进步幅度排列模型系列，并展示每个系列从最早到最新各代已测模型的通过率。虚线为 100%。较早的模型可能参与了较少的评测。
+matrix:
+  title: 各模型的逐项评测结果
+  description: 每个方块对应一项评测。将鼠标悬停在方块上，或按 Tab 聚焦后使用方向键，即可查看详情。
+hardest:
+  title: 模型仍容易失误的任务
+  description: 列出当前模型最常失败的任务及相关文档。
+scoring:
+  title: 评分方式
+  items:
+    - icon: i-lucide-refresh-cw
+      title: 通过率
+      description: 四次尝试中通过任意一次即计为通过。当前模型尚未运行的评测计为失败。
+    - icon: i-lucide-target
+      title: 首次通过率
+      description: 首次尝试即通过的比例，附 95% 置信区间。
+    - icon: i-lucide-coins
+      title: 耗时和标价成本
+      description: 每项评测的平均值。成本按公开标价计算，仅供参考。
+    - icon: i-lucide-history
+      title: 历史模型
+      description: 按这些模型曾运行的评测计分。可在排行榜下方展开查看。
+# The docs page that covers each eval, linked from the hardest evals
+docs:
+  nuxt-003-page-meta:
+    label: definePageMeta
+    to: /docs/api/utils/define-page-meta
+  nuxt-004-error-handling:
+    label: 错误处理
+    to: /docs/getting-started/error-handling
+  nuxt-016-hydration-mismatch:
+    label: Nuxt 和水合
+    to: /docs/guide/best-practices/hydration
+  nuxt-018-nuxt5-migration:
+    label: 升级指南
+    to: /docs/getting-started/upgrade
+  nuxt-020-fix-nuxt-module:
+    label: 模块开发指南
+    to: /docs/guide/modules
+  nuxt-021-custom-fetch-client:
+    label: 自定义 useFetch
+    to: /docs/guide/recipes/custom-usefetch
+  nuxt-ui-001-fix-raw-html-page:
+    label: Nuxt UI 组件
+    to: https://ui.nuxt.com/docs/components

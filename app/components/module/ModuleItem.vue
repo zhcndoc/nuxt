@@ -36,17 +36,19 @@ const {
   openVSCode: openPromptInVSCode
 } = useModuleInstallActions(() => props.module, 'context-menu')
 
-const publishedAgo = useTimeAgo(() => props.module.stats.publishedAt)
-const createdAgo = useTimeAgo(() => props.module.stats.createdAt)
+const publishedAgo = useTimeAgo(() => props.module.stats?.publishedAt ?? 0)
+const createdAgo = useTimeAgo(() => props.module.stats?.createdAt ?? 0)
 
 const relativeDate = computed(() =>
   props.sortKey === 'publishedAt' ? publishedAgo.value : createdAgo.value
 )
 
 const staticModuleDate = computed(() =>
-  props.sortKey === 'publishedAt'
-    ? formatDateByLocale('zh-CN', props.module.stats.publishedAt)
-    : formatDateByLocale('zh-CN', props.module.stats.createdAt)
+  !props.module.stats
+    ? ''
+    : props.sortKey === 'publishedAt'
+      ? formatDateByLocale('zh-CN', props.module.stats.publishedAt)
+      : formatDateByLocale('zh-CN', props.module.stats.createdAt)
 )
 
 function toggleModule(m: Module) {
@@ -178,11 +180,11 @@ const items = computed(() => [
           <span>支持 <span class="font-medium text-highlighted">{{ provider.label }}</span></span>
         </p>
 
-        <USeparator type="dashed" class="mb-4" />
+        <USeparator v-if="module.stats || module.health || showAddButton" type="dashed" class="mb-4" />
 
         <div class="flex items-center justify-between gap-3 -my-1 text-muted">
           <div class="flex items-center gap-3 flex-wrap">
-            <UTooltip text="NPM 月下载量">
+            <UTooltip v-if="module.stats" text="NPM 月下载量">
               <NuxtLink
                 class="flex items-center gap-1 rounded-sm hover:text-highlighted outline-primary/25 focus-visible:outline-3"
                 :to="`https://npmx.dev/package-stats/${module.npm}/v/${module.stats.version}?granularity=monthly`"
@@ -193,7 +195,7 @@ const items = computed(() => [
               </NuxtLink>
             </UTooltip>
 
-            <UTooltip text="GitHub 星标数">
+            <UTooltip v-if="module.stats" text="GitHub 星标数">
               <NuxtLink
                 class="flex items-center gap-1 rounded-sm hover:text-highlighted outline-primary/25 focus-visible:outline-3"
                 :to="`https://github.com/${module.repo}`"
@@ -219,7 +221,7 @@ const items = computed(() => [
               </UTooltip>
             </template>
 
-            <UTooltip v-if="sortKey === 'publishedAt'" :text="`更新于 ${formatDateByLocale('zh-CN', module.stats.publishedAt)}`">
+            <UTooltip v-if="module.stats && sortKey === 'publishedAt'" :text="`更新于 ${formatDateByLocale('zh-CN', module.stats.publishedAt)}`">
               <NuxtLink
                 class="flex items-center gap-1 rounded-sm hover:text-highlighted outline-primary/25 focus-visible:outline-3"
                 :to="`https://github.com/${module.repo}`"
@@ -237,7 +239,7 @@ const items = computed(() => [
               </NuxtLink>
             </UTooltip>
 
-            <UTooltip v-if="sortKey === 'createdAt'" :text="`创建于 ${formatDateByLocale('zh-CN', module.stats.createdAt)}`">
+            <UTooltip v-if="module.stats && sortKey === 'createdAt'" :text="`创建于 ${formatDateByLocale('zh-CN', module.stats.createdAt)}`">
               <NuxtLink
                 class="flex items-center gap-1 rounded-sm hover:text-highlighted outline-primary/25 focus-visible:outline-3"
                 :to="`https://github.com/${module.repo}`"

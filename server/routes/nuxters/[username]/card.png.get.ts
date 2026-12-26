@@ -1,4 +1,5 @@
 import { isNuxtersPeriod } from '#shared/utils/nuxters'
+import { createError, defineHandler, getQuery, getRouterParam, sendRedirect, serverFetch } from 'nuxt/server'
 
 const META_TAG_RE = /<meta\b[^>]*>/gi
 
@@ -6,29 +7,33 @@ const META_TAG_RE = /<meta\b[^>]*>/gi
  * Stable Nuxter card URL for GitHub profile READMEs: redirects to the og:image of the profile page.
  * Same as nuxt-og-image's `/_og/r/` resolver, but owned by us and one hop shorter for GitHub's image proxy.
  */
-export default defineEventHandler(async (event) => {
-  const username = getRouterParam(event, 'username')
+export default defineHandler(async (event) => {
+  const username = getRouterParam(event, 'username', { decode: true })
   if (!username || !/^[a-z0-9-]{1,39}$/i.test(username)) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid GitHub username' })
+    throw createError({ status: 400, statusText: 'Invalid GitHub username' })
   }
 
   // `?period=2024`: the card of that period (the profile falls back to all time without data).
   const period = getQuery(event).period
   const query = typeof period === 'string' && isNuxtersPeriod(period) ? `?period=${period}` : ''
 
-  const html = await $fetch<string>(`/nuxters/${username}${query}`, {
+  const res = await serverFetch(event, `/nuxters/${username}${query}` as `/${string}`, {
     headers: { accept: 'text/html' },
-    responseType: 'text'
-  }).catch((error) => {
-    throw createError({ statusCode: error?.statusCode === 404 ? 404 : 502, statusMessage: 'Nuxter not found' })
+    forwardHeaders: false
+  }).catch(() => {
+    throw createError({ status: 502, statusText: 'Nuxter not found' })
   })
+  if (!res.ok) {
+    throw createError({ status: res.status === 404 ? 404 : 502, statusText: 'Nuxter not found' })
+  }
+  const html = await res.text()
 
   const image = ogImageFromHtml(html)
   if (!image) {
-    throw createError({ statusCode: 404, statusMessage: 'Nuxter card not found' })
+    throw createError({ status: 404, statusText: 'Nuxter card not found' })
   }
 
-  setResponseHeader(event, 'cache-control', 'public, max-age=3600, s-maxage=3600')
+  event.res.headers.set('cache-control', 'public, max-age=3600, s-maxage=3600')
   return sendRedirect(event, image, 302)
 })
 

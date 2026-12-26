@@ -4,8 +4,13 @@ import { resolveChatRouteId, useChatDetail, useChatRouteId } from '../../../comp
 
 definePageMeta({
   layout: 'dashboard',
-  viewTransition: true,
-  key: route => resolveChatRouteId(route.path, route.params.id) || route.path
+  // `nuxi-chat` marks the move between the docs panel and this page, which slides the thread across.
+  viewTransition: {
+    enabled: true,
+    toTypes: (_to, from) => from.path.startsWith('/dashboard/chat') ? [] : ['nuxi-chat'],
+    fromTypes: to => to.path.startsWith('/dashboard/chat') ? [] : ['nuxi-chat']
+  },
+  key: route => resolveChatRouteId(route.path, 'id' in route.params ? route.params.id : undefined) || route.path
 })
 
 const chatId = useChatRouteId()
@@ -54,6 +59,8 @@ const {
   prompt,
   getVote,
   vote,
+  askQuestion,
+  send,
   onSubmit,
   handlePaste,
   removeAttachment
@@ -126,7 +133,7 @@ useNuxiChatSeo({
     </template>
 
     <template #body>
-      <UContainer class="flex min-w-0 flex-1 flex-col gap-4 sm:gap-6">
+      <UContainer class="nuxi-chat-thread flex min-w-0 flex-1 flex-col gap-4 sm:gap-6">
         <AgentChatBody
           v-if="showPromptBody"
           v-model:input="input"
@@ -148,6 +155,8 @@ useNuxiChatSeo({
             header: 'px-1.5 pt-1.5 pb-0 gap-1.5 flex flex-wrap items-start'
           }"
           @submit="onSubmit"
+          @ask-question="askQuestion"
+          @send="send"
           @paste="handlePaste"
           @remove-attachment="removeAttachment"
           @vote="vote"
@@ -158,6 +167,7 @@ useNuxiChatSeo({
           :chat="chat"
           :chat-id="chatId"
           :show-actions="false"
+          :follow-ups="false"
           :get-vote="getVote"
         />
       </UContainer>

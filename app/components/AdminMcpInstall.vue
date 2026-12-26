@@ -87,8 +87,8 @@ const { copy: copyJson, copied: jsonCopied } = useClipboard()
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-muted uppercase tracking-wide">Bearer token</label>
-              <UInputCopy :value="data.token" size="lg" :tracked="false" />
+              <label class="text-xs font-medium text-muted uppercase tracking-wide">Claude Code</label>
+              <UInputCopy :value="data.claudeCode" size="lg" :tracked="false" />
             </div>
 
             <div class="space-y-1.5">
@@ -108,11 +108,11 @@ const { copy: copyJson, copied: jsonCopied } = useClipboard()
           </div>
 
           <UAlert
-            color="warning"
+            color="neutral"
             variant="subtle"
-            icon="i-lucide-shield-alert"
-            title="Keep this token private"
-            description="Anyone with this token has full read access to feedback and agent data. Do not share it or commit it to a public repository."
+            icon="i-simple-icons-github"
+            title="客户端提示时，请使用 GitHub 登录"
+            description="客户端会打开站点，请使用管理员 GitHub 账户批准访问。客户端会自动刷新授权，无需复制令牌。退出 Nuxt 管理员团队后，访问权限将在一小时内失效。"
           />
         </div>
       </UCard>

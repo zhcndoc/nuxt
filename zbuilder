@@ -1,3 +1,7 @@
+FROM node:24-bookworm AS cjk
+
+RUN apt-get update -qq && apt-get install -y --no-install-recommends fonts-arphic-gbsn00lp && rm -rf /var/lib/apt/lists/*
+
 FROM node:24-bookworm AS builder
 
 WORKDIR /app
@@ -8,7 +12,11 @@ RUN corepack enable pnpm
 
 COPY . .
 
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=nuxt-site-pnpm,target=/var/cache/pnpm \
+    pnpm install --frozen-lockfile --store-dir=/var/cache/pnpm
+
+COPY --from=cjk /usr/share/fonts/truetype/arphic-gbsn00lp/gbsn00lp.ttf ./public/fonts/ar-pl-sungtil-gb-regular.ttf
+COPY --from=cjk /usr/share/doc/fonts-arphic-gbsn00lp/copyright ./public/fonts/arphic-license.txt
 
 RUN --mount=type=secret,id=NUXT_GITHUB_TOKEN,env=NUXT_GITHUB_TOKEN pnpm run build
 
@@ -18,6 +26,8 @@ WORKDIR /app
 
 ENV NODE_ENV=production \
     NITRO_HOST=0.0.0.0 \
+    NUXT_MCP_EVENTS_STORAGE=fs \
+    NUXT_PUBLIC_SITE_URL=https://nuxt.zhcndoc.com \
     PORT=8080
 
 COPY --from=builder /app/.data/db/sqlite.db ./.data/db/sqlite.db
